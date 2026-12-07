@@ -1,0 +1,1220 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image Prompt JSON Builder</title>
+<script>
+  // Apply the saved or system theme before first paint.
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem('ipjb-theme'); } catch (e) {}
+    if (t !== 'light' && t !== 'dark') {
+      t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    document.documentElement.setAttribute('data-theme', t);
+  })();
+</script>
+<style>
+  :root {
+    --bg: #F4F3F0;
+    --surface: #FFFFFF;
+    --surface-2: #F8F7F4;
+    --border: #E0DDD6;
+    --border-strong: #8E897F;
+    --text: #1C1B19;
+    --muted: #5C5850;
+    --accent: #B4400F;
+    --accent-hover: #963409;
+    --accent-contrast: #FFFFFF;
+    --accent-soft: #FBE9DF;
+    --warn-bg: #FFF3D1;
+    --warn-text: #6B4300;
+    --ok-text: #1E6B3A;
+    --shadow: 0 1px 2px rgba(28, 27, 25, .05), 0 6px 20px rgba(28, 27, 25, .05);
+    --code-bg: #12141B;
+    --code-border: #262A36;
+    --code-text: #D5DAE4;
+    --code-key: #8DB8FF;
+    --code-string: #A8DBA8;
+    --code-number: #F5B36B;
+    --code-bool: #D2A6F2;
+    --radius: 14px;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  [data-theme="dark"] {
+    --bg: #131312;
+    --surface: #1D1C1A;
+    --surface-2: #252421;
+    --border: #35332E;
+    --border-strong: #8A857B;
+    --text: #F2F0EB;
+    --muted: #ADA89E;
+    --accent: #F58A55;
+    --accent-hover: #FFA273;
+    --accent-contrast: #1F0E05;
+    --accent-soft: #3A2014;
+    --warn-bg: #3B2E0B;
+    --warn-text: #FFD98A;
+    --ok-text: #8ED9A6;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 6px 20px rgba(0, 0, 0, .25);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  h1, h2, h3, p { margin: 0; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+  .wrap { max-width: 1360px; margin: 0 auto; padding: 0 24px; }
+
+  /* Header */
+  .top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; padding: 28px 0 20px; }
+  .top h1 { font-size: 1.6rem; line-height: 1.2; letter-spacing: -.01em; }
+  .top p { color: var(--muted); margin-top: 4px; max-width: 60ch; }
+  .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+  .counter {
+    background: var(--accent-soft); color: var(--text); border-radius: 999px;
+    padding: 5px 12px; font-size: .875rem; font-weight: 600; white-space: nowrap;
+  }
+  .link {
+    background: none; border: 0; padding: 4px 2px; color: var(--accent); font-weight: 600;
+    text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+  }
+  .link:hover { color: var(--accent-hover); }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 40px; padding: 8px 14px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+    font-weight: 600; font-size: .9375rem; white-space: nowrap;
+  }
+  .btn:hover { background: var(--surface-2); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+  .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn.small { min-height: 34px; padding: 5px 10px; font-size: .875rem; }
+
+  /* Layout */
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; padding-bottom: 48px; }
+  .inputs { display: grid; gap: 16px; min-width: 0; }
+  @media (min-width: 1000px) {
+    .layout { grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); align-items: start; }
+    .output { position: sticky; top: 16px; max-height: calc(100vh - 32px); }
+  }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .card-pad { padding: 20px; }
+
+  label, .label { display: block; font-weight: 600; font-size: .9375rem; margin-bottom: 6px; }
+  .help { color: var(--muted); font-size: .875rem; margin-top: 6px; }
+
+  textarea, select, input[type="text"] {
+    width: 100%; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 10px;
+    padding: 9px 12px; min-height: 42px;
+  }
+  textarea { min-height: 120px; resize: vertical; line-height: 1.5; display: block; }
+  textarea::placeholder, input::placeholder { color: var(--muted); opacity: .85; }
+  select { cursor: pointer; }
+  input[aria-invalid="true"] { border-color: var(--warn-text); }
+
+  /* Output type */
+  .type-row { margin-top: 18px; }
+  .segmented { display: inline-flex; padding: 4px; gap: 4px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface-2); }
+  .segmented label { margin: 0; cursor: pointer; }
+  .segmented input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .segmented span { display: block; padding: 8px 22px; border-radius: 9px; font-weight: 600; }
+  .segmented input:checked + span { background: var(--accent); color: var(--accent-contrast); }
+  .segmented input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  /* Collapsible sections */
+  details.section > summary {
+    list-style: none; cursor: pointer; padding: 16px 20px; display: flex; align-items: center; gap: 10px;
+    font-weight: 700; font-size: 1.0625rem; border-radius: var(--radius);
+  }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary::before {
+    content: ""; width: 9px; height: 9px; flex: none; margin-right: 2px;
+    border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
+    transform: rotate(-45deg); transition: transform .15s ease;
+  }
+  details.section[open] > summary::before { transform: rotate(45deg); }
+  .sum-note { color: var(--muted); font-weight: 400; font-size: .875rem; }
+  .badge {
+    margin-left: auto; background: var(--accent-soft); color: var(--text); border-radius: 999px;
+    padding: 2px 10px; font-size: .8125rem; font-weight: 600; white-space: nowrap;
+  }
+  .section-body { padding: 4px 20px 20px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; }
+  .field { min-width: 0; }
+  .field.wide { grid-column: 1 / -1; }
+  .field.wide > select { max-width: 340px; }
+  .reveal { margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); }
+  .reveal label { font-size: .875rem; }
+  .reveal .stack { display: grid; gap: 12px; }
+  .hex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+  .hex-row { display: flex; gap: 8px; align-items: center; }
+  .hex-row input[type="color"] { flex: none; width: 42px; height: 42px; padding: 3px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); cursor: pointer; }
+
+  .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 16px; }
+  .check { display: flex; align-items: center; gap: 10px; font-weight: 400; margin: 0; padding: 6px 0; cursor: pointer; }
+  .check input, .toggle input { width: 18px; height: 18px; flex: none; accent-color: var(--accent); cursor: pointer; }
+  .subhead { font-weight: 600; font-size: .9375rem; margin: 20px 0 6px; }
+
+  /* Files */
+  .drop {
+    border: 2px dashed var(--border-strong); border-radius: 12px; background: var(--surface-2);
+    padding: 22px 16px; text-align: center; display: grid; gap: 10px; justify-items: center;
+  }
+  .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop p { color: var(--muted); }
+  .toggle { display: flex; align-items: flex-start; gap: 10px; margin: 16px 0 0; font-weight: 600; cursor: pointer; }
+  .toggle input { margin-top: 3px; }
+  .files { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 12px; }
+  .file { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+  .thumb {
+    width: 56px; height: 56px; border-radius: 8px; overflow: hidden; background: var(--surface); border: 1px solid var(--border);
+    display: grid; place-items: center; font: 700 .75rem var(--mono); color: var(--muted); text-transform: uppercase;
+  }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .file-name { font-weight: 600; overflow-wrap: anywhere; }
+  .file-meta { color: var(--muted); font-size: .875rem; }
+  .file-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 10px; }
+  .file-controls label { font-size: .8125rem; margin-bottom: 4px; }
+  .file-note { margin-top: 8px; font-size: .875rem; padding: 6px 10px; border-radius: 8px; }
+  .file-note.warn { background: var(--warn-bg); color: var(--warn-text); }
+  .file-note.ok { color: var(--ok-text); padding-left: 0; }
+  .file-note.info { color: var(--muted); padding-left: 0; }
+  @media (max-width: 520px) {
+    .file { grid-template-columns: 48px minmax(0, 1fr); }
+    .thumb { width: 48px; height: 48px; }
+    .file > .btn { grid-column: 1 / -1; justify-self: start; }
+  }
+
+  /* Output panel */
+  .output { display: flex; flex-direction: column; min-width: 0; overflow: hidden; scroll-margin-top: 12px; }
+  .out-head { padding: 16px 20px 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+  .out-head h2 { font-size: 1.0625rem; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+  .hint { margin: 0 20px 12px; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); font-size: .9375rem; }
+  .preview-note { margin: 0 20px 12px; color: var(--muted); font-size: .875rem; }
+  .code {
+    margin: 0; flex: 1 1 auto; min-height: 260px; overflow: auto;
+    background: var(--code-bg); color: var(--code-text); border-top: 1px solid var(--code-border);
+    padding: 18px 20px; font: 13.5px/1.6 var(--mono); tab-size: 2;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .code:focus-visible { outline-offset: -3px; border-radius: 0; }
+  .code .k { color: var(--code-key); }
+  .code .s { color: var(--code-string); }
+  .code .n { color: var(--code-number); }
+  .code .b { color: var(--code-bool); }
+  .out-foot { background: var(--code-bg); color: #9AA3B5; border-top: 1px solid var(--code-border); padding: 8px 20px; font: 12.5px/1.4 var(--mono); }
+  @media (max-width: 999px) { .code { max-height: 70vh; } }
+
+  /* Mobile jump link */
+  .jump {
+    position: fixed; right: 16px; bottom: 16px; z-index: 5; text-decoration: none;
+    background: var(--accent); color: var(--accent-contrast); font-weight: 700; font-size: .9375rem;
+    padding: 10px 16px; border-radius: 999px; box-shadow: 0 6px 18px rgba(0, 0, 0, .25);
+  }
+  @media (min-width: 1000px) { .jump { display: none !important; } }
+
+  /* Confirm dialog */
+  dialog { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); padding: 22px; width: min(420px, calc(100vw - 32px)); box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
+  dialog::backdrop { background: rgba(10, 10, 10, .5); }
+  dialog h2 { font-size: 1.125rem; margin-bottom: 6px; }
+  dialog p { color: var(--muted); }
+  .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+
+  .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+  @media (max-width: 600px) {
+    .wrap { padding: 0 14px; }
+    .top { padding: 20px 0 16px; }
+    .top h1 { font-size: 1.375rem; }
+    .card-pad { padding: 16px; }
+    details.section > summary { padding: 14px 16px; }
+    .section-body { padding: 4px 16px 16px; }
+    .out-head { padding: 14px 16px 10px; }
+    .hint, .preview-note { margin-left: 16px; margin-right: 16px; }
+    .code { padding: 14px 16px; }
+    .toolbar .btn { flex: 1 1 auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Image Prompt JSON Builder</h1>
+      <p>Describe the image, pick the specs you care about, and copy a structured prompt into any AI image generator.</p>
+    </div>
+    <div class="top-actions">
+      <span class="counter" id="counter" role="status">0 options selected</span>
+      <button type="button" class="link" id="loadExample">Load example</button>
+      <button type="button" class="btn small" id="themeToggle" aria-pressed="false">Dark mode</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <form class="inputs" id="form" autocomplete="off" novalidate>
+      <div class="card card-pad">
+        <label for="description">Describe your image</label>
+        <textarea id="description" name="description" rows="4" placeholder="A confident female CEO standing in a modern office lobby, arms crossed, smiling."></textarea>
+        <p class="help">Plain language is fine. Say who or what is in the image and what is happening.</p>
+
+        <div class="type-row" role="radiogroup" aria-labelledby="typeLabel">
+          <span class="label" id="typeLabel">Output Type</span>
+          <div class="segmented">
+            <label><input type="radio" name="output_type" value="photo" checked><span>Photo</span></label>
+            <label><input type="radio" name="output_type" value="graphic"><span>Graphic</span></label>
+          </div>
+          <p class="help">This choice shows the settings that apply and hides the rest.</p>
+        </div>
+      </div>
+
+      <!-- Dropdown sections are generated from the SECTIONS list in the script below. -->
+      <div class="inputs" id="sections"></div>
+
+      <details class="card section" id="sec-files" open>
+        <summary><span>Reference files</span> <span class="sum-note">Optional</span><span class="badge" id="badge-files" hidden></span></summary>
+        <div class="section-body">
+          <div class="drop" id="drop">
+            <p><strong>Drag and drop files here</strong><br>Any file type. Files stay on your device.</p>
+            <button type="button" class="btn" id="browse">Browse</button>
+            <input type="file" id="fileInput" multiple hidden>
+          </div>
+          <label class="toggle" for="embed">
+            <input type="checkbox" id="embed">
+            <span>Embed images as base64 in the JSON<br><span class="help" style="font-weight:400">Off: the JSON lists file details only. On: images under 2 MB are included in the JSON itself.</span></span>
+          </label>
+          <ul class="files" id="fileList" aria-label="Attached files"></ul>
+        </div>
+      </details>
+    </form>
+
+    <section class="card output" id="output" aria-labelledby="outTitle">
+      <div class="out-head">
+        <h2 id="outTitle">JSON output</h2>
+        <div class="toolbar">
+          <button type="button" class="btn primary" id="copyBtn">Copy JSON</button>
+          <button type="button" class="btn" id="downloadBtn">Download .json</button>
+          <button type="button" class="btn" id="resetBtn">Reset</button>
+        </div>
+      </div>
+      <p class="hint" id="hint" role="status">Start by describing your image.</p>
+      <p class="preview-note" id="previewNote" hidden>Embedded image data is shortened in this preview. Copy and Download include it in full.</p>
+      <pre class="code" id="json" tabindex="0" aria-label="JSON output preview"><code id="jsonCode"></code></pre>
+      <div class="out-foot" id="outFoot"></div>
+      <span class="sr-only" id="live" aria-live="polite"></span>
+    </section>
+  </main>
+</div>
+
+<a class="jump" id="jump" href="#output">View JSON</a>
+
+<dialog id="confirmDialog" aria-labelledby="confirmTitle">
+  <form method="dialog">
+    <h2 id="confirmTitle">Reset everything?</h2>
+    <p id="confirmText"></p>
+    <div class="dialog-actions">
+      <button class="btn" value="cancel">Cancel</button>
+      <button class="btn primary" value="ok" id="confirmOk">Reset</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =====================================================================
+     1. OPTIONS
+     Edit these lists to add, remove, or rename dropdown choices.
+     "Not specified" and "Custom" are added to every dropdown automatically.
+     show: 'always' | 'photo' | 'graphic' controls when a section appears.
+     ===================================================================== */
+  var SECTIONS = [
+    { id: 'shared', title: 'Format, mood, and color', show: 'always', fields: [
+      { id: 'aspect_ratio',  label: 'Aspect Ratio',  options: ['1:1', '4:5', '3:2', '16:9', '9:16', '21:9', '2:3'] },
+      { id: 'intended_use',  label: 'Intended Use',  options: ['Social media post', 'Website hero', 'Book cover', 'Ad creative', 'Headshot or profile', 'Product listing', 'Presentation slide', 'Print poster', 'YouTube thumbnail'] },
+      { id: 'mood',          label: 'Mood',          options: ['Confident', 'Warm', 'Dramatic', 'Playful', 'Serene', 'Luxurious', 'Energetic', 'Mysterious', 'Professional', 'Nostalgic'] },
+      { id: 'color_palette', label: 'Color Palette', options: ['Natural', 'Warm tones', 'Cool tones', 'Monochrome', 'Black and white', 'Pastel', 'Bold and saturated', 'Earth tones', 'Brand colors'] },
+      { id: 'background',    label: 'Background',    options: ['Solid color', 'Gradient', 'Studio backdrop', 'Blurred environment', 'Detailed environment', 'Transparent', 'White seamless'] },
+      { id: 'detail_level',  label: 'Detail Level',  options: ['Minimal', 'Balanced', 'Highly detailed', 'Ultra detailed'] },
+      { id: 'text_in_image', label: 'Text in Image', options: ['None', 'Headline only', 'Headline and subhead'] }
+    ]},
+    { id: 'photo', title: 'Photo settings', show: 'photo', fields: [
+      { id: 'photo_style',    label: 'Photo Style',    options: ['Corporate headshot', 'Editorial portrait', 'Lifestyle', 'Product', 'Food', 'Architecture', 'Landscape', 'Street', 'Fashion', 'Documentary', 'Cinematic still'] },
+      { id: 'shot_type',      label: 'Shot Type',      options: ['Extreme close-up', 'Close-up', 'Medium shot', 'Three-quarter', 'Full body', 'Wide shot', 'Aerial'] },
+      { id: 'camera_angle',   label: 'Camera Angle',   options: ['Eye level', 'Low angle', 'High angle', 'Overhead', 'Dutch angle', 'Over the shoulder'] },
+      { id: 'lens',           label: 'Lens',           options: ['24mm wide', '35mm', '50mm standard', '85mm portrait', '135mm telephoto', 'Macro', 'Fisheye'] },
+      { id: 'depth_of_field', label: 'Depth of Field', options: ['Shallow with background blur', 'Moderate', 'Deep with everything sharp'] },
+      { id: 'lighting',       label: 'Lighting',       options: ['Soft natural window light', 'Golden hour', 'Studio softbox', 'Rembrandt', 'Butterfly', 'Rim light', 'High key', 'Low key', 'Neon', 'Overcast'] },
+      { id: 'composition',    label: 'Composition',    options: ['Rule of thirds', 'Centered', 'Symmetrical', 'Leading lines', 'Negative space', 'Framed'] },
+      { id: 'finish',         label: 'Finish',         options: ['Clean commercial', 'Film grain', 'Matte', 'High contrast', 'HDR', 'Vintage film'] }
+    ]},
+    { id: 'graphic', title: 'Graphic settings', show: 'graphic', fields: [
+      { id: 'graphic_style',  label: 'Graphic Style',   options: ['Flat vector', '3D render', 'Isometric', 'Line art', 'Watercolor', 'Minimalist', 'Retro', 'Hand-drawn', 'Photorealistic illustration', 'Infographic', 'Logo mark'] },
+      { id: 'layout',         label: 'Layout',          options: ['Centered', 'Left aligned', 'Split', 'Grid', 'Full bleed', 'Bordered'] },
+      { id: 'typography',     label: 'Typography Feel', options: ['Modern sans', 'Classic serif', 'Bold display', 'Handwritten', 'Monospace'] },
+      { id: 'line_and_shape', label: 'Line and Shape',  options: ['Thin and delicate', 'Bold and geometric', 'Organic', 'Rounded', 'Sharp and angular'] },
+      { id: 'texture',        label: 'Texture',         options: ['None', 'Paper grain', 'Noise', 'Halftone', 'Glossy', 'Metallic'] }
+    ]},
+    { id: 'quality', title: 'Quality and exclusions', show: 'always', fields: [
+      { id: 'resolution', label: 'Resolution Target', options: ['Web standard', 'High resolution', 'Print quality at 300 DPI', '4K', '8K'] }
+    ]}
+  ];
+
+  var AVOID_OPTIONS = ['Text artifacts', 'Watermarks', 'Extra fingers or limbs', 'Distorted faces', 'Blur', 'Oversaturation', 'Clutter', 'Logos'];
+
+  var FILE_ROLES = ['Subject reference', 'Style reference', 'Color reference', 'Composition reference', 'Logo or brand asset', 'Document or brief', 'Other'];
+
+  var BRAND_COLOR_SLOTS = 4;
+  var MAX_EMBED_BYTES = 2 * 1024 * 1024;
+  var TOOL_NAME = 'Image Prompt JSON Builder';
+  var TOOL_VERSION = '1.0';
+
+  /* =====================================================================
+     2. PROMPT WORDING
+     How each option reads inside the assembled "prompt" paragraph.
+     An option with no entry here still works: it is slotted into the
+     sentence the same way a Custom value is.
+     ===================================================================== */
+  var PHRASES = {
+    intended_use: {
+      'Social media post': 'a social media post', 'Website hero': 'a website hero image', 'Book cover': 'a book cover',
+      'Ad creative': 'an ad creative', 'Headshot or profile': 'a headshot or profile picture', 'Product listing': 'a product listing',
+      'Presentation slide': 'a presentation slide', 'Print poster': 'a print poster', 'YouTube thumbnail': 'a YouTube thumbnail'
+    },
+    mood: {
+      'Confident': 'confident', 'Warm': 'warm', 'Dramatic': 'dramatic', 'Playful': 'playful', 'Serene': 'serene',
+      'Luxurious': 'luxurious', 'Energetic': 'energetic', 'Mysterious': 'mysterious', 'Professional': 'professional', 'Nostalgic': 'nostalgic'
+    },
+    color_palette: {
+      'Natural': 'Keep the colors natural and true to life', 'Warm tones': 'Use a palette of warm tones',
+      'Cool tones': 'Use a palette of cool tones', 'Monochrome': 'Use a monochrome palette built from a single hue',
+      'Black and white': 'Render the image in black and white', 'Pastel': 'Use a soft pastel palette',
+      'Bold and saturated': 'Use bold, saturated colors', 'Earth tones': 'Use a palette of earth tones',
+      'Brand colors': 'Build the palette around the brand colors'
+    },
+    background: {
+      'Solid color': 'a solid color background', 'Gradient': 'a smooth gradient background', 'Studio backdrop': 'a studio backdrop',
+      'Blurred environment': 'a softly blurred environment', 'Detailed environment': 'a detailed, fully realized environment',
+      'Transparent': 'a transparent background', 'White seamless': 'a seamless white background'
+    },
+    detail_level: {
+      'Minimal': 'minimal detail', 'Balanced': 'a balanced level of detail', 'Highly detailed': 'a high level of detail', 'Ultra detailed': 'ultra-fine detail'
+    },
+    photo_style: {
+      'Corporate headshot': 'a polished corporate headshot', 'Editorial portrait': 'an editorial portrait', 'Lifestyle': 'a natural lifestyle photograph',
+      'Product': 'a clean product photograph', 'Food': 'an appetizing food photograph', 'Architecture': 'an architectural photograph',
+      'Landscape': 'a landscape photograph', 'Street': 'a candid street photograph', 'Fashion': 'a fashion photograph',
+      'Documentary': 'a documentary-style photograph', 'Cinematic still': 'a cinematic film still'
+    },
+    shot_type: {
+      'Extreme close-up': 'an extreme close-up', 'Close-up': 'a close-up', 'Medium shot': 'a medium shot', 'Three-quarter': 'a three-quarter shot',
+      'Full body': 'a full-body shot', 'Wide shot': 'a wide shot', 'Aerial': 'an aerial shot'
+    },
+    camera_angle: {
+      'Eye level': 'at eye level', 'Low angle': 'from a low angle', 'High angle': 'from a high angle', 'Overhead': 'from directly overhead',
+      'Dutch angle': 'with a tilted Dutch angle', 'Over the shoulder': 'from over the shoulder'
+    },
+    lens: {
+      '24mm wide': 'a 24mm wide-angle lens', '35mm': 'a 35mm lens', '50mm standard': 'a 50mm standard lens', '85mm portrait': 'an 85mm portrait lens',
+      '135mm telephoto': 'a 135mm telephoto lens', 'Macro': 'a macro lens', 'Fisheye': 'a fisheye lens'
+    },
+    depth_of_field: {
+      'Shallow with background blur': 'a shallow depth of field that softly blurs the background', 'Moderate': 'a moderate depth of field',
+      'Deep with everything sharp': 'a deep depth of field that keeps everything sharp'
+    },
+    lighting: {
+      'Soft natural window light': 'soft natural window light', 'Golden hour': 'warm golden hour light', 'Studio softbox': 'studio softbox lighting',
+      'Rembrandt': 'Rembrandt lighting', 'Butterfly': 'butterfly lighting', 'Rim light': 'rim lighting that separates the subject from the background',
+      'High key': 'bright high-key lighting', 'Low key': 'moody low-key lighting', 'Neon': 'neon lighting', 'Overcast': 'soft overcast light'
+    },
+    composition: {
+      'Rule of thirds': 'Compose the frame using the rule of thirds', 'Centered': 'Center the subject in the frame',
+      'Symmetrical': 'Use a symmetrical composition', 'Leading lines': 'Use leading lines to draw the eye to the subject',
+      'Negative space': 'Leave generous negative space around the subject', 'Framed': 'Frame the subject with foreground elements'
+    },
+    finish: {
+      'Clean commercial': 'a clean commercial finish', 'Film grain': 'subtle film grain', 'Matte': 'a matte finish',
+      'High contrast': 'a high-contrast grade', 'HDR': 'an HDR look', 'Vintage film': 'a vintage film look'
+    },
+    graphic_style: {
+      'Flat vector': 'a flat vector illustration', '3D render': 'a 3D render', 'Isometric': 'an isometric illustration', 'Line art': 'a line art illustration',
+      'Watercolor': 'a watercolor illustration', 'Minimalist': 'a minimalist graphic', 'Retro': 'a retro-style graphic', 'Hand-drawn': 'a hand-drawn illustration',
+      'Photorealistic illustration': 'a photorealistic illustration', 'Infographic': 'an infographic', 'Logo mark': 'a logo mark'
+    },
+    layout: {
+      'Centered': 'a centered layout', 'Left aligned': 'a left-aligned layout', 'Split': 'a split layout', 'Grid': 'a grid-based layout',
+      'Full bleed': 'a full-bleed layout', 'Bordered': 'a bordered layout'
+    },
+    typography: {
+      'Modern sans': 'a modern sans-serif', 'Classic serif': 'a classic serif', 'Bold display': 'a bold display typeface',
+      'Handwritten': 'a handwritten script', 'Monospace': 'a monospace typeface'
+    },
+    line_and_shape: {
+      'Thin and delicate': 'thin, delicate', 'Bold and geometric': 'bold, geometric', 'Organic': 'organic', 'Rounded': 'rounded', 'Sharp and angular': 'sharp, angular'
+    },
+    texture: {
+      'Paper grain': 'a paper grain texture', 'Noise': 'a subtle noise texture', 'Halftone': 'a halftone texture', 'Glossy': 'a glossy surface', 'Metallic': 'a metallic sheen'
+    },
+    resolution: {
+      'Web standard': 'web-standard resolution', 'High resolution': 'high resolution', 'Print quality at 300 DPI': 'print quality at 300 DPI',
+      '4K': '4K resolution', '8K': '8K resolution'
+    },
+    avoid: {
+      'Text artifacts': 'text artifacts', 'Watermarks': 'watermarks', 'Extra fingers or limbs': 'extra fingers or limbs', 'Distorted faces': 'distorted faces',
+      'Blur': 'blur', 'Oversaturation': 'oversaturation', 'Clutter': 'clutter', 'Logos': 'logos'
+    },
+    file_role: {
+      'Subject reference': 'as a subject reference', 'Style reference': 'as a style reference', 'Color reference': 'as a color reference',
+      'Composition reference': 'as a composition reference', 'Logo or brand asset': 'as a logo or brand asset',
+      'Document or brief': 'as a supporting document or brief', 'Other': 'as an additional reference'
+    }
+  };
+
+  // How a Custom value (or an option with no entry above) is worded.
+  var CUSTOM_PHRASES = {
+    intended_use:   function (v) { return nounPhrase(v); },
+    color_palette:  function (v) { return 'For color, use ' + v; },
+    detail_level:   function (v) { return aAn(v) + ' ' + v + ' level of detail'; },
+    photo_style:    function (v) { return 'a photograph with ' + aAn(v) + ' ' + v + ' style'; },
+    shot_type:      function (v) { return nounPhrase(v); },
+    camera_angle:   function (v) { return 'with a camera angle of ' + v; },
+    lens:           function (v) { return aAn(v) + ' ' + v + (/lens/i.test(v) ? '' : ' lens'); },
+    depth_of_field: function (v) { return 'a depth of field of ' + v; },
+    composition:    function (v) { return 'Compose the frame with ' + v; },
+    finish:         function (v) { return aAn(v) + ' ' + v + ' finish'; },
+    graphic_style:  function (v) { return 'a graphic with ' + aAn(v) + ' ' + v + ' style'; },
+    layout:         function (v) { return aAn(v) + ' ' + v + ' layout'; },
+    typography:     function (v) { return 'a typeface that feels ' + v; },
+    texture:        function (v) { return aAn(v) + ' ' + v + ' texture'; },
+    file_role:      function (v) { return 'as ' + nounPhrase(v); }
+  };
+
+  var EXAMPLE = {
+    description: 'A confident female CEO standing in a modern office lobby, arms crossed, smiling.',
+    output_type: 'photo',
+    fields: {
+      aspect_ratio: '3:2', intended_use: 'Website hero', mood: 'Confident', color_palette: 'Cool tones',
+      background: 'Blurred environment', detail_level: 'Highly detailed', text_in_image: 'None',
+      photo_style: 'Editorial portrait', shot_type: 'Three-quarter', camera_angle: 'Eye level', lens: '85mm portrait',
+      depth_of_field: 'Shallow with background blur', lighting: 'Soft natural window light', composition: 'Rule of thirds',
+      finish: 'Clean commercial', resolution: 'High resolution'
+    },
+    avoid: ['Text artifacts', 'Watermarks', 'Extra fingers or limbs', 'Distorted faces'],
+    also_avoid: 'stiff posture, harsh shadows'
+  };
+
+  /* =====================================================================
+     3. APP
+     ===================================================================== */
+  var CUSTOM = '__custom__';
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+
+  var form = $('#form');
+  var files = [];          // { id, file, name, type, size, isImage, url, role, roleCustom, notes, base64, status }
+  var fileSeq = 0;
+  var currentJSON = '';
+  var fieldSection = {};   // field id -> section
+  SECTIONS.forEach(function (s) { s.fields.forEach(function (f) { fieldSection[f.id] = s; }); });
+
+  /* ---------- small helpers ---------- */
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function aAn(v) {
+    if (/^(uni|use|usa|usu|eu|one\b)/i.test(v)) return 'a';
+    return /^(?:[aeiou]|8|11(?!\d)|18(?!\d)|[fhlmnrsx](?![a-z]))/i.test(v) ? 'an' : 'a';
+  }
+  function nounPhrase(v) {
+    if (/^(a|an|the|my|our|your|their|this|that|these|those|some|no)\s/i.test(v)) return v;
+    if (/[^s]s$/i.test(v)) return v;                       // looks plural
+    return aAn(v) + ' ' + v;
+  }
+  function lowerFirst(v) { return /^[A-Z][a-z]/.test(v) ? v.charAt(0).toLowerCase() + v.slice(1) : v; }
+  function stripEnd(v) { return v.replace(/[\s.,;:!?]+$/, ''); }
+  function joinList(items) {
+    if (items.length <= 1) return items.join('');
+    if (items.length === 2) return items[0] + ' and ' + items[1];
+    return items.slice(0, -1).join(', ') + ', and ' + items[items.length - 1];
+  }
+  function toSentence(text) {
+    var t = text.replace(/\s+/g, ' ').trim();
+    if (!t) return '';
+    t = t.charAt(0).toUpperCase() + t.slice(1);
+    return /[.!?…]["'”’)]?$/.test(t) ? t : t + '.';
+  }
+  function formatBytes(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB';
+    return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+  function normalizeHex(s) {
+    var h = s.trim().replace(/^#/, '');
+    if (/^[0-9a-f]{3}$/i.test(h)) h = h.replace(/./g, '$&$&');
+    return /^[0-9a-f]{6}$/i.test(h) ? '#' + h.toUpperCase() : null;
+  }
+  function outputType() { return form.elements.output_type.value === 'graphic' ? 'graphic' : 'photo'; }
+
+  /* ---------- build the dropdown sections ---------- */
+  function fieldHTML(f) {
+    var id = 'f-' + f.id;
+    var html = '<div class="field" data-field="' + f.id + '">' +
+      '<label for="' + id + '">' + esc(f.label) + '</label>' +
+      '<select id="' + id + '" name="' + f.id + '">' +
+        '<option value="">Not specified</option>' +
+        f.options.map(function (o) { return '<option value="' + esc(o) + '">' + esc(o) + '</option>'; }).join('') +
+        '<option value="' + CUSTOM + '">Custom</option>' +
+      '</select>' +
+      '<div class="reveal" id="' + id + '-custom-wrap" hidden>' +
+        '<label for="' + id + '-custom">Custom ' + esc(f.label.toLowerCase()) + '</label>' +
+        '<input type="text" id="' + id + '-custom" maxlength="300" placeholder="Type your own">' +
+      '</div>';
+
+    if (f.id === 'color_palette') {
+      html += '<div class="reveal" id="brand-wrap" hidden><div class="hex-grid">';
+      for (var i = 1; i <= BRAND_COLOR_SLOTS; i++) {
+        html += '<div><label for="brand-' + i + '">Brand color ' + i + ' (hex)</label>' +
+          '<div class="hex-row">' +
+            '<input type="color" id="brand-pick-' + i + '" data-for="brand-' + i + '" value="#888888" aria-label="Pick brand color ' + i + '" title="Pick brand color ' + i + '">' +
+            '<input type="text" id="brand-' + i + '" class="hex" maxlength="7" placeholder="#1A2B3C" spellcheck="false" autocapitalize="characters">' +
+          '</div></div>';
+      }
+      html += '</div><p class="help" id="brand-help">Enter hex codes like #1A2B3C. Codes that are not valid hex are left out.</p></div>';
+    }
+    if (f.id === 'text_in_image') {
+      html += '<div class="reveal" id="text-wrap" hidden><div class="stack">' +
+        '<div id="headline-wrap"><label for="text-headline">Headline wording</label>' +
+          '<input type="text" id="text-headline" maxlength="200" placeholder="Exact headline text"></div>' +
+        '<div id="subhead-wrap"><label for="text-subhead">Subhead wording</label>' +
+          '<input type="text" id="text-subhead" maxlength="300" placeholder="Exact subhead text"></div>' +
+      '</div></div>';
+    }
+    return html + '</div>';
+  }
+
+  function renderSections() {
+    var host = $('#sections');
+    host.innerHTML = SECTIONS.map(function (sec) {
+      var extra = '';
+      if (sec.id === 'quality') {
+        extra = '<fieldset style="border:0;padding:0;margin:0;min-width:0">' +
+          '<legend class="subhead" style="padding:0">Avoid</legend>' +
+          '<div class="checks">' + AVOID_OPTIONS.map(function (o, i) {
+            return '<label class="check" for="avoid-' + i + '"><input type="checkbox" id="avoid-' + i + '" name="avoid" value="' + esc(o) + '"><span>' + esc(o) + '</span></label>';
+          }).join('') + '</div></fieldset>' +
+          '<div style="margin-top:16px"><label for="also-avoid">Also avoid</label>' +
+          '<input type="text" id="also-avoid" maxlength="500" placeholder="Anything else to leave out, separated by commas">' +
+          '</div>';
+      }
+      return '<details class="card section" id="sec-' + sec.id + '" data-show="' + sec.show + '" open>' +
+        '<summary><span>' + esc(sec.title) + '</span><span class="badge" id="badge-' + sec.id + '" hidden></span></summary>' +
+        '<div class="section-body"><div class="grid">' + sec.fields.map(fieldHTML).join('') + '</div>' + extra + '</div>' +
+      '</details>';
+    }).join('');
+  }
+
+  /* ---------- reading the form ---------- */
+  // Returns { value, custom } or null. Fields in a hidden section read as null.
+  function get(id) {
+    var sec = fieldSection[id];
+    if (!sec || (sec.show !== 'always' && sec.show !== outputType())) return null;
+    var sel = $('#f-' + id);
+    if (!sel || sel.value === '') return null;
+    if (sel.value === CUSTOM) {
+      var typed = $('#f-' + id + '-custom').value.trim();
+      return typed ? { value: typed, custom: true } : null;
+    }
+    return { value: sel.value, custom: false };
+  }
+  function val(id) { var r = get(id); return r ? r.value : ''; }
+
+  // Returns { text, custom } wording for the prompt paragraph, or null.
+  function phrase(id) {
+    var r = get(id);
+    if (!r) return null;
+    if (!r.custom && PHRASES[id] && PHRASES[id][r.value]) return { text: PHRASES[id][r.value], custom: false };
+    var v = stripEnd(r.value);
+    if (!r.custom) v = lowerFirst(v);
+    return { text: CUSTOM_PHRASES[id] ? CUSTOM_PHRASES[id](v) : v, custom: true };
+  }
+  function ph(id) { var p = phrase(id); return p ? p.text : ''; }
+
+  function brandColors() {
+    var r = get('color_palette');
+    if (!r || r.custom || r.value !== 'Brand colors') return [];
+    var out = [];
+    for (var i = 1; i <= BRAND_COLOR_SLOTS; i++) {
+      var hex = normalizeHex($('#brand-' + i).value);
+      if (hex && out.indexOf(hex) === -1) out.push(hex);
+    }
+    return out;
+  }
+
+  function textInfo() {
+    var r = get('text_in_image');
+    if (!r) return { mode: null };
+    if (!r.custom && r.value === 'None') return { mode: 'none' };
+    if (!r.custom && r.value === 'Headline only') return { mode: 'headline', headline: $('#text-headline').value.trim(), subhead: '' };
+    if (!r.custom && r.value === 'Headline and subhead') return { mode: 'both', headline: $('#text-headline').value.trim(), subhead: $('#text-subhead').value.trim() };
+    return { mode: 'custom', instructions: r.value };
+  }
+
+  function avoidList() {
+    var checked = $$('input[name="avoid"]:checked').map(function (c) { return c.value; });
+    var extra = $('#also-avoid').value.split(/[,;\n]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    return { checked: checked, extra: extra };
+  }
+
+  function fileRole(f) {
+    if (f.role === CUSTOM) { var t = f.roleCustom.trim(); return t ? { value: t, custom: true } : null; }
+    return f.role ? { value: f.role, custom: false } : null;
+  }
+  function embedOn() { return $('#embed').checked; }
+
+  /* ---------- the assembled prompt paragraph ---------- */
+  function assemblePrompt(c) {
+    var out = [];
+    var photo = c.type === 'photo';
+    var subject = toSentence(c.description);
+    if (subject) out.push(subject);
+
+    // Style and intended use
+    var style = ph(photo ? 'photo_style' : 'graphic_style');
+    var use = ph('intended_use');
+    var lead = !subject ? 'Create ' : !style ? 'Produce it as ' : photo ? 'Shoot it as ' : 'Design it as ';
+    out.push(lead + (style || (photo ? 'a photograph' : 'a graphic design')) + (use ? ' for use as ' + use : '') + '.');
+
+    if (photo) {
+      // Camera
+      var shot = ph('shot_type'), angle = ph('camera_angle'), lens = ph('lens'), dof = ph('depth_of_field');
+      var framing = shot ? 'Frame it as ' + shot + (angle ? ' ' + angle : '') : angle ? 'Shoot ' + angle : '';
+      var optics = [lens, dof].filter(Boolean).join(' with ');
+      if (framing && optics) out.push(framing + ', using ' + optics + '.');
+      else if (framing) out.push(framing + '.');
+      else if (optics) out.push('Use ' + optics + '.');
+      var comp = ph('composition');
+      if (comp) out.push(comp + '.');
+      var light = ph('lighting');
+      if (light) out.push('Light the scene with ' + light + '.');
+    } else {
+      // Layout
+      var layout = ph('layout'), typo = ph('typography'), line = ph('line_and_shape');
+      if (layout) out.push('Arrange the design in ' + layout + '.');
+      if (typo) out.push('Set any type in ' + typo + '.');
+      if (line) out.push('Use ' + line + ' lines and shapes.');
+    }
+
+    // Color
+    var palette = phrase('color_palette');
+    if (palette) {
+      if (!palette.custom && val('color_palette') === 'Brand colors') {
+        out.push(c.brand_colors.length ? 'Build the palette around the brand ' + (c.brand_colors.length === 1 ? 'color ' : 'colors ') + joinList(c.brand_colors) + '.' : 'Build the palette around the brand colors.');
+      } else {
+        out.push(palette.text + '.');
+      }
+    }
+
+    // Mood
+    var mood = phrase('mood');
+    if (mood) out.push('The overall mood should ' + (mood.custom ? 'be ' : 'feel ') + mood.text + '.');
+
+    // Background
+    var bg = phrase('background');
+    if (bg) out.push(bg.custom ? 'For the background, use ' + bg.text + '.' : 'Set it against ' + bg.text + '.');
+
+    // Finish or texture, and detail
+    var noTexture = !photo && val('texture') === 'None' && !get('texture').custom;
+    var surface = noTexture ? '' : ph(photo ? 'finish' : 'texture');
+    var detail = ph('detail_level');
+    if (noTexture) out.push('Keep surfaces clean, with no added texture.');
+    if (surface) out.push('Give the ' + (photo ? 'image ' : 'artwork ') + surface + (detail ? ' and ' + detail : '') + '.');
+    else if (detail) out.push('Render it with ' + detail + '.');
+
+    // Text in the image
+    var t = c.text;
+    if (t.mode === 'none') out.push('Do not include any text in the image.');
+    else if (t.mode === 'custom') out.push('For text in the image: ' + stripEnd(t.instructions) + '.');
+    else if (t.mode === 'headline' || t.mode === 'both') {
+      var h = t.headline ? '“' + t.headline + '”' : '', s = t.subhead ? '“' + t.subhead + '”' : '';
+      if (h && s) out.push('Include the headline ' + h + ' with the subhead ' + s + ' beneath it, both set cleanly and legibly.');
+      else if (h) out.push('Include the headline ' + h + ', set cleanly and legibly' + (t.mode === 'both' ? ', and leave room for a subhead beneath it.' : '.'));
+      else if (s) out.push('Leave clear space for a headline, with the subhead ' + s + ' set cleanly beneath it.');
+      else out.push(t.mode === 'both' ? 'Leave clear space for a headline and a subhead.' : 'Leave clear space for a headline.');
+    }
+
+    // Format
+    var ratio = stripEnd(val('aspect_ratio')), res = ph('resolution');
+    if (ratio && res) out.push('Deliver it in ' + aAn(ratio) + ' ' + ratio + ' aspect ratio at ' + res + '.');
+    else if (ratio) out.push('Deliver it in ' + aAn(ratio) + ' ' + ratio + ' aspect ratio.');
+    else if (res) out.push('Deliver it at ' + res + '.');
+
+    // Reference files
+    if (c.files.length) {
+      var parts = c.files.map(function (f) {
+        var role = fileRole(f), rolePhrase = 'as a reference';
+        if (role) {
+          rolePhrase = !role.custom && PHRASES.file_role[role.value] ? PHRASES.file_role[role.value] : CUSTOM_PHRASES.file_role(stripEnd(role.custom ? role.value : lowerFirst(role.value)));
+        }
+        var notes = stripEnd(f.notes.trim());
+        return f.name + ' ' + rolePhrase + (notes ? ' (' + notes + ')' : '');
+      });
+      out.push(parts.length === 1 ? 'Use the attached file ' + parts[0] + '.' : 'Use the attached files as follows: ' + joinList(parts) + '.');
+    }
+
+    // Exclusions
+    var avoid = c.avoid.checked.map(function (a) { return PHRASES.avoid[a] || lowerFirst(a); })
+      .concat(c.avoid.extra.map(stripEnd).filter(Boolean));
+    if (avoid.length) out.push('Avoid ' + joinList(avoid) + '.');
+
+    return out.join(' ');
+  }
+
+  /* ---------- the JSON object ---------- */
+  // Drops empty strings, nulls, empty arrays, and empty objects at every level.
+  function prune(v) {
+    if (Array.isArray(v)) {
+      var arr = v.map(prune).filter(function (x) { return x !== undefined; });
+      return arr.length ? arr : undefined;
+    }
+    if (v && typeof v === 'object') {
+      var obj = {}, keys = 0;
+      Object.keys(v).forEach(function (k) { var p = prune(v[k]); if (p !== undefined) { obj[k] = p; keys++; } });
+      return keys ? obj : undefined;
+    }
+    if (v === null || v === undefined || v === '') return undefined;
+    return v;
+  }
+
+  function countSelections() {
+    var perSection = {}, total = 0;
+    SECTIONS.forEach(function (sec) {
+      var n = sec.fields.filter(function (f) { return get(f.id); }).length;
+      if (sec.id === 'quality') n += $$('input[name="avoid"]:checked').length;
+      perSection[sec.id] = n;
+      total += n;
+    });
+    return { total: total, perSection: perSection };
+  }
+
+  function buildData() {
+    var type = outputType(), photo = type === 'photo';
+    var description = $('#description').value.trim();
+    var text = textInfo(), avoid = avoidList(), colors = brandColors();
+    var counts = countSelections();
+    var hasContent = description || counts.total || files.length || avoid.extra.length;
+
+    var negative = avoid.checked.concat(avoid.extra);
+    if (text.mode === 'none') negative.push('Any text or lettering');
+    negative = negative.filter(function (x, i, a) { return a.indexOf(x) === i; });
+
+    var textOut;
+    if (text.mode === 'custom') textOut = { instructions: text.instructions };
+    else if (text.mode === 'headline' || text.mode === 'both') textOut = { headline: text.headline, subhead: text.subhead };
+
+    var data = {
+      prompt: hasContent ? assemblePrompt({ type: type, description: description, text: text, avoid: avoid, brand_colors: colors, files: files }) : '',
+      description: description,
+      output_type: type,
+      format: { aspect_ratio: val('aspect_ratio'), resolution: val('resolution'), intended_use: val('intended_use') },
+      style: {
+        style: val(photo ? 'photo_style' : 'graphic_style'),
+        mood: val('mood'),
+        color_palette: val('color_palette'),
+        brand_colors: colors,
+        finish_or_texture: val(photo ? 'finish' : 'texture'),
+        detail_level: val('detail_level')
+      },
+      camera: { shot_type: val('shot_type'), angle: val('camera_angle'), lens: val('lens'), depth_of_field: val('depth_of_field') },
+      lighting: val('lighting'),
+      composition: { layout_or_composition: val(photo ? 'composition' : 'layout'), background: val('background') },
+      graphic: { typography: val('typography'), line_and_shape: val('line_and_shape') },
+      text_in_image: textOut,
+      negative_prompt: negative,
+      references: files.map(function (f) {
+        var role = fileRole(f);
+        return {
+          file_name: f.name,
+          file_type: f.type,
+          size_bytes: f.size,
+          role: role ? role.value : '',
+          notes: f.notes.trim(),
+          data_base64: embedOn() && f.base64 ? f.base64 : ''
+        };
+      }),
+      metadata: { created_at: new Date().toISOString(), tool: TOOL_NAME, version: TOOL_VERSION }
+    };
+    return { data: prune(data), counts: counts, hasDescription: !!description };
+  }
+
+  /* ---------- rendering ---------- */
+  function highlight(json) {
+    var safe = json.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return safe.replace(/("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+\-]?\d+)?)/g, function (m, _s, colon) {
+      var cls = 'n';
+      if (m.charAt(0) === '"') cls = colon ? 'k' : 's';
+      else if (/^(true|false|null)$/.test(m)) cls = 'b';
+      if (cls === 'k') return '<span class="k">' + m.slice(0, m.length - colon.length) + '</span>' + colon;
+      return '<span class="' + cls + '">' + m + '</span>';
+    });
+  }
+
+  function syncVisibility() {
+    var type = outputType();
+    $$('details[data-show]').forEach(function (d) {
+      var show = d.getAttribute('data-show');
+      d.hidden = show !== 'always' && show !== type;
+    });
+    SECTIONS.forEach(function (sec) {
+      sec.fields.forEach(function (f) {
+        var sel = $('#f-' + f.id);
+        $('#f-' + f.id + '-custom-wrap').hidden = sel.value !== CUSTOM;
+      });
+    });
+    var palette = $('#f-color_palette').value, text = $('#f-text_in_image').value;
+    var brand = palette === 'Brand colors', wording = text === 'Headline only' || text === 'Headline and subhead';
+    $('#brand-wrap').hidden = !brand;
+    $('#text-wrap').hidden = !wording;
+    $('#subhead-wrap').hidden = text !== 'Headline and subhead';
+    $('[data-field="color_palette"]').classList.toggle('wide', brand);
+    $('[data-field="text_in_image"]').classList.toggle('wide', wording);
+
+    for (var i = 1; i <= BRAND_COLOR_SLOTS; i++) {
+      var input = $('#brand-' + i), raw = input.value.trim(), hex = normalizeHex(raw);
+      if (raw && !hex) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+      if (hex) $('#brand-pick-' + i).value = hex.toLowerCase();
+    }
+  }
+
+  function update() {
+    syncVisibility();
+    var built = buildData();
+    var data = built.data || {};
+    currentJSON = JSON.stringify(data, null, 2);
+
+    var shortened = false;
+    var preview = JSON.stringify(data, function (k, v) {
+      if (k === 'data_base64' && typeof v === 'string' && v.length > 96) {
+        shortened = true;
+        return v.slice(0, 48) + '... [' + v.length.toLocaleString() + ' characters, shortened in this preview]';
+      }
+      return v;
+    }, 2);
+    $('#jsonCode').innerHTML = highlight(preview);
+    $('#previewNote').hidden = !shortened;
+    $('#hint').hidden = built.hasDescription;
+
+    var n = built.counts.total;
+    $('#counter').textContent = n + (n === 1 ? ' option selected' : ' options selected');
+    SECTIONS.forEach(function (sec) {
+      var b = $('#badge-' + sec.id), c = built.counts.perSection[sec.id];
+      b.hidden = !c;
+      b.textContent = c + ' selected';
+    });
+    var fb = $('#badge-files');
+    fb.hidden = !files.length;
+    fb.textContent = files.length + (files.length === 1 ? ' file' : ' files');
+
+    var bytes = new Blob([currentJSON]).size;
+    $('#outFoot').textContent = 'Valid JSON · ' + formatBytes(bytes);
+  }
+
+  /* ---------- files ---------- */
+  function extOf(name) { var m = /\.([a-z0-9]{1,8})$/i.exec(name); return m ? m[1] : ''; }
+
+  function addFiles(list) {
+    Array.prototype.forEach.call(list, function (file) {
+      var isImage = /^image\//.test(file.type);
+      files.push({
+        id: 'file' + (++fileSeq), file: file, name: file.name, type: file.type || '', size: file.size,
+        isImage: isImage, url: isImage ? URL.createObjectURL(file) : '', role: '', roleCustom: '', notes: '', base64: '', status: ''
+      });
+    });
+    renderFiles();
+    readEmbeds();
+    update();
+  }
+
+  function removeFile(id) {
+    files = files.filter(function (f) {
+      if (f.id !== id) return true;
+      if (f.url) URL.revokeObjectURL(f.url);
+      return false;
+    });
+    renderFiles();
+    update();
+  }
+
+  function clearFiles() {
+    files.forEach(function (f) { if (f.url) URL.revokeObjectURL(f.url); });
+    files = [];
+    renderFiles();
+  }
+
+  function renderFiles() {
+    $('#fileList').innerHTML = files.map(function (f) {
+      var ext = extOf(f.name);
+      var thumb = f.isImage ? '<img src="' + esc(f.url) + '" alt="">' : esc(ext || 'file');
+      var meta = (f.type || (ext ? ext.toUpperCase() + ' file' : 'Unknown type')) + ' · ' + formatBytes(f.size);
+      return '<li class="file" data-id="' + f.id + '">' +
+        '<div class="thumb" aria-hidden="true">' + thumb + '</div>' +
+        '<div>' +
+          '<div class="file-name">' + esc(f.name) + '</div>' +
+          '<div class="file-meta">' + esc(meta) + '</div>' +
+          '<div class="file-controls">' +
+            '<div><label for="role-' + f.id + '">Role</label>' +
+              '<select id="role-' + f.id + '" data-act="role">' +
+                '<option value="">Not specified</option>' +
+                FILE_ROLES.map(function (r) { return '<option value="' + esc(r) + '"' + (f.role === r ? ' selected' : '') + '>' + esc(r) + '</option>'; }).join('') +
+                '<option value="' + CUSTOM + '"' + (f.role === CUSTOM ? ' selected' : '') + '>Custom</option>' +
+              '</select></div>' +
+            '<div data-custom-role' + (f.role === CUSTOM ? '' : ' hidden') + '><label for="rolec-' + f.id + '">Custom role</label>' +
+              '<input type="text" id="rolec-' + f.id + '" data-act="roleCustom" maxlength="120" placeholder="Type your own" value="' + esc(f.roleCustom) + '"></div>' +
+            '<div><label for="notes-' + f.id + '">Notes (optional)</label>' +
+              '<input type="text" id="notes-' + f.id + '" data-act="notes" maxlength="300" placeholder="One line on how to use this file" value="' + esc(f.notes) + '"></div>' +
+          '</div>' +
+          '<p class="file-note" data-note hidden></p>' +
+        '</div>' +
+        '<button type="button" class="btn small" data-act="remove" aria-label="Remove ' + esc(f.name) + '">Remove</button>' +
+      '</li>';
+    }).join('');
+    refreshFileNotes();
+  }
+
+  // Per-file message about base64 embedding. Updates in place so typing focus is never lost.
+  function refreshFileNotes() {
+    var on = embedOn();
+    files.forEach(function (f) {
+      var note = $('.file[data-id="' + f.id + '"] [data-note]');
+      if (!note) return;
+      var msg = '', cls = 'info';
+      if (on) {
+        if (!f.isImage) msg = 'Not an image, so this file stays metadata only.';
+        else if (f.size >= MAX_EMBED_BYTES) { msg = 'Warning: this image is 2 MB or larger, so it stays metadata only.'; cls = 'warn'; }
+        else if (f.status === 'error') { msg = 'Warning: this image could not be read, so it stays metadata only.'; cls = 'warn'; }
+        else if (f.base64) { msg = 'Embedded as base64.'; cls = 'ok'; }
+        else msg = 'Embedding...';
+      }
+      note.hidden = !msg;
+      note.textContent = msg;
+      note.className = 'file-note ' + cls;
+    });
+  }
+
+  function readEmbeds() {
+    if (!embedOn()) return;
+    files.forEach(function (f) {
+      if (!f.isImage || f.size >= MAX_EMBED_BYTES || f.base64 || f.status === 'reading') return;
+      f.status = 'reading';
+      var reader = new FileReader();
+      reader.onload = function () {
+        var result = String(reader.result || '');
+        f.base64 = result.slice(result.indexOf(',') + 1);
+        f.status = f.base64 || f.size === 0 ? 'done' : 'error';
+        refreshFileNotes();
+        update();
+      };
+      reader.onerror = function () { f.status = 'error'; refreshFileNotes(); };
+      reader.readAsDataURL(f.file);
+    });
+  }
+
+  /* ---------- actions ---------- */
+  function announce(msg) { $('#live').textContent = msg; }
+
+  function copyText(text) {
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      return ok;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, fallback);
+    }
+    return Promise.resolve(fallback());
+  }
+
+  var copyTimer;
+  function onCopy() {
+    var btn = $('#copyBtn');
+    copyText(currentJSON).then(function (ok) {
+      btn.textContent = ok ? 'Copied' : 'Copy failed';
+      announce(ok ? 'JSON copied to clipboard' : 'Copy failed. Select the JSON and copy it manually.');
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(function () { btn.textContent = 'Copy JSON'; }, 2000);
+    });
+  }
+
+  function onDownload() {
+    var d = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
+    var name = 'image-prompt-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '.json';
+    var url = URL.createObjectURL(new Blob([currentJSON], { type: 'application/json' }));
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    announce('Downloaded ' + name);
+  }
+
+  function confirmAction(title, text, okLabel) {
+    var dlg = $('#confirmDialog');
+    if (!dlg || typeof dlg.showModal !== 'function') return Promise.resolve(window.confirm(title + ' ' + text));
+    $('#confirmTitle').textContent = title;
+    $('#confirmText').textContent = text;
+    $('#confirmOk').textContent = okLabel;
+    dlg.returnValue = '';
+    return new Promise(function (resolve) {
+      dlg.addEventListener('close', function () { resolve(dlg.returnValue === 'ok'); }, { once: true });
+      dlg.showModal();
+    });
+  }
+
+  function clearForm() {
+    form.reset();
+    clearFiles();
+  }
+
+  function isDirty() {
+    return !!($('#description').value.trim() || countSelections().total || files.length || $('#also-avoid').value.trim());
+  }
+
+  function onReset() {
+    confirmAction('Reset everything?', 'This clears your description, every selection, and all attached files.', 'Reset').then(function (ok) {
+      if (!ok) return;
+      clearForm();
+      update();
+      announce('Form reset');
+      $('#description').focus();
+    });
+  }
+
+  function setField(id, value) {
+    var sel = $('#f-' + id);
+    if (!sel) return;
+    var known = $$('option', sel).some(function (o) { return o.value === value; });
+    sel.value = known ? value : CUSTOM;
+    if (!known) $('#f-' + id + '-custom').value = value;
+  }
+
+  function loadExample() {
+    var run = function () {
+      form.reset();
+      $('#description').value = EXAMPLE.description;
+      $$('input[name="output_type"]').forEach(function (r) { r.checked = r.value === EXAMPLE.output_type; });
+      Object.keys(EXAMPLE.fields).forEach(function (id) { setField(id, EXAMPLE.fields[id]); });
+      $$('input[name="avoid"]').forEach(function (c) { c.checked = EXAMPLE.avoid.indexOf(c.value) !== -1; });
+      $('#also-avoid').value = EXAMPLE.also_avoid;
+      renderFiles();
+      update();
+      announce('Example loaded');
+    };
+    if (!isDirty()) return run();
+    confirmAction('Load the example?', 'This replaces your description and selections. Attached files are kept.', 'Load example').then(function (ok) { if (ok) run(); });
+  }
+
+  function setTheme(theme, save) {
+    document.documentElement.setAttribute('data-theme', theme);
+    var btn = $('#themeToggle');
+    btn.textContent = theme === 'dark' ? 'Light mode' : 'Dark mode';
+    btn.setAttribute('aria-pressed', String(theme === 'dark'));
+    if (save) { try { localStorage.setItem('ipjb-theme', theme); } catch (e) {} }
+  }
+
+  /* ---------- wiring ---------- */
+  renderSections();
+
+  form.addEventListener('submit', function (e) { e.preventDefault(); });
+  form.addEventListener('input', function (e) {
+    var t = e.target;
+    if (t.type === 'color' && t.getAttribute('data-for')) $('#' + t.getAttribute('data-for')).value = t.value.toUpperCase();
+    if (t.type === 'file') return;
+    update();
+  });
+  form.addEventListener('change', function (e) { if (e.target.type !== 'file') update(); });
+
+  // File rows
+  $('#fileList').addEventListener('input', function (e) {
+    var row = e.target.closest('.file'), act = e.target.getAttribute('data-act');
+    if (!row || !act) return;
+    var f = files.filter(function (x) { return x.id === row.getAttribute('data-id'); })[0];
+    if (!f) return;
+    f[act] = e.target.value;
+    if (act === 'role') $('[data-custom-role]', row).hidden = f.role !== CUSTOM;
+  });
+  $('#fileList').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-act="remove"]');
+    if (!btn) return;
+    removeFile(btn.closest('.file').getAttribute('data-id'));
+    $('#browse').focus();
+  });
+
+  $('#browse').addEventListener('click', function () { $('#fileInput').click(); });
+  $('#fileInput').addEventListener('change', function (e) {
+    if (e.target.files && e.target.files.length) addFiles(e.target.files);
+    e.target.value = '';
+  });
+  $('#embed').addEventListener('change', function () { refreshFileNotes(); readEmbeds(); });
+
+  var drop = $('#drop'), dragDepth = 0;
+  drop.addEventListener('dragenter', function (e) { e.preventDefault(); dragDepth++; drop.classList.add('over'); });
+  drop.addEventListener('dragover', function (e) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; });
+  drop.addEventListener('dragleave', function () { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) drop.classList.remove('over'); });
+  drop.addEventListener('drop', function (e) {
+    e.preventDefault();
+    dragDepth = 0;
+    drop.classList.remove('over');
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+  });
+  // A file dropped outside the zone should not navigate the browser away from the page.
+  ['dragover', 'drop'].forEach(function (type) {
+    window.addEventListener(type, function (e) { if (!e.target.closest || !e.target.closest('#drop')) e.preventDefault(); });
+  });
+
+  $('#copyBtn').addEventListener('click', onCopy);
+  $('#downloadBtn').addEventListener('click', onDownload);
+  $('#resetBtn').addEventListener('click', onReset);
+  $('#loadExample').addEventListener('click', loadExample);
+  $('#themeToggle').addEventListener('click', function () {
+    setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
+  });
+  setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
+
+  // Hide the mobile "View JSON" pill while the output panel is on screen.
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(function (entries) {
+      $('#jump').hidden = entries[0].isIntersecting;
+    }, { threshold: 0.05 }).observe($('#output'));
+  }
+
+  update();
+})();
+</script>
+</body>
+</html>
